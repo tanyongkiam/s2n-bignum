@@ -7,7 +7,7 @@
 (* Load basic background needed for the x86 bignum proofs.                   *)
 (* ========================================================================= *)
 
-loads "update_database.ml";;
+(* Upstream: loads "update_database.ml";; *)
 prioritize_num();;
 
 (* ------------------------------------------------------------------------- *)

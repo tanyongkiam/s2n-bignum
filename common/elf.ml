@@ -24,10 +24,15 @@ let get_signed_int64_le (bs:bytes) a =
   let top = Char.code (Bytes.get bs (a+7)) in
   if top >= 64 && top < 192
   then failwith "get_signed_int64_le: does not fit in OCaml int (63 bits)"
-  else (if top >= 128 then top - 256 else top) lsl 56 lor get_int_le bs a 7;;
+  (* Upstream: ... lsl 56 lor get_int_le bs a 7. Candle's lsl and lor give a
+     nonnegative result, also when an argument is negative. *)
+  else (if top >= 128 then top - 256 else top) * 0x100000000000000 +
+       get_int_le bs a 7;;
 
 (*** load the whole file at path f ***)
 let load_file (f:string): bytes =
+  (* Upstream: no lookup, so proofs run only from the root of s2n-bignum *)
+  let f = try file_on_path (!load_path) f with Not_found -> f in
   let ic = open_in f in
   let n = in_channel_length ic in
   let s = Bytes.create n in

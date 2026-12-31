@@ -2066,7 +2066,9 @@ let OP_SIZE_CONV =
    RATOR_CONV(LAND_CONV HAS_OPERAND_OVERRIDE_CONV) THENC
    GEN_REWRITE_CONV I [COND_CLAUSES]);;
 
-let rec OP_SIZE_W_CONV =
+(* Upstream: let rec OP_SIZE_W_CONV = let ... in function ...; Candle would
+   evaluate pth1 and pth2 at every call. *)
+let OP_SIZE_W_CONV =
   let pth1 = (REWRITE_CONV [op_size_W; is_some; rex_W; rex_num] THENC
     DEPTH_CONV WORD_BIT_CONV) `op_size_W NONE`
   and pth2 =
@@ -2075,15 +2077,16 @@ let rec OP_SIZE_W_CONV =
     Array.init 16 (fun i ->
       let th = INST [mk_numeral (num i),`n:num`] pth in
       TRANS th (RAND_CONV WORD_BIT_CONV (rhs (concl th)))) in
-  function
+  let rec conv = function
   | Comb(Const("op_size_W",_),Const("NONE",_)) -> pth1
   | Comb(Const("op_size_W",_),Comb(Const("SOME",_),Comb(Const("word",_),n))) ->
     pth2.(Num.int_of_num (dest_numeral n))
   | Comb(Comb(Const("op_size_W",_),_),_) as tm ->
-    (RATOR_CONV OP_SIZE_W_CONV) tm
+    (RATOR_CONV conv) tm
   | Comb(Comb(Comb(Const("op_size_W",_),_),_),_) as tm ->
-    (RATOR_CONV(RATOR_CONV OP_SIZE_W_CONV) THENC OP_SIZE_CONV) tm
-  | _ -> failwith "OP_SIZE_W_CONV";;
+    (RATOR_CONV(RATOR_CONV conv) THENC OP_SIZE_CONV) tm
+  | _ -> failwith "OP_SIZE_W_CONV" in
+  conv;;
 
 let REX_REG_CONV =
   let pths = bool_split (fun b ->
@@ -2504,6 +2507,12 @@ let mk_decode_hi_thms =
           ONCE_DEPTH_CONV NUM_RED_CONV THENC REWRITE_CONV [])
         (INST [opc',`opc:3 word`] pth);;
 
+(* The entry for scale k in the association list !tbl, made by !build k the
+   first time. *)
+let scaled_table build tbl k =
+  (if not (can (assoc k) !tbl) then !build k);
+  assoc k !tbl;;
+
 let READ_SIB_CONV,READ_MODRM_CONV,READ_VEX_CONV,DECODE_CONV =
   let constructors =
     let constructors_of =
@@ -2677,10 +2686,7 @@ let READ_SIB_CONV,READ_MODRM_CONV,READ_VEX_CONV,DECODE_CONV =
   let scale_num n =
     if is_numeral n then n else rhs (concl (EVEX_DISP_SCALE_CONV n)) in
   let scale_of n = Num.int_of_num (dest_numeral (scale_num n)) in
-  let scaled_table tbl n =
-    let k = scale_of n in
-    (if not (can (assoc k) !tbl) then !build_scaled_tables k);
-    assoc k !tbl in
+  (* Upstream: let scaled_table tbl n = ... here, used at several types *)
   let reroot n resth =
     if is_numeral n then resth else
     let neq = EVEX_DISP_SCALE_CONV n in
@@ -2696,23 +2702,23 @@ let READ_SIB_CONV,READ_MODRM_CONV,READ_VEX_CONV,DECODE_CONV =
   let READ_DISP_SCALED_CONV = function
   | Comb(Comb(Comb(Const("read_displacement_scaled",_),n),
       Comb(Const("word",_),md)),l) ->
-    reroot n (scaled_table disp_scaled_funcs n md [l,`l:byte list`])
+    reroot n (scaled_table build_scaled_tables disp_scaled_funcs (scale_of n) md [l,`l:byte list`])
   | _ -> failwith "READ_DISP_SCALED_CONV" in
   let READ_SIB_SCALED_CONV = function
   | Comb(Comb(Comb(Comb(Const("read_sib_displacement_scaled",_),n),
       Comb(Const("word",_),md)),Comb(Const("word",_),reg)),l) ->
     reroot n
-      (scaled_table sib_disp_scaled_funcs n md reg [l,`l:byte list`])
+      (scaled_table build_scaled_tables sib_disp_scaled_funcs (scale_of n) md reg [l,`l:byte list`])
   | Comb(Comb(Comb(Comb(Const("read_SIB_scaled",_),n),rex),md),
       Comb(Comb(Const("CONS",_),b),l)) ->
-    reroot n (scaled_table sib_scaled_funcs n
+    reroot n (scaled_table build_scaled_tables sib_scaled_funcs (scale_of n)
       [b,`b:byte`; rex,`rex:(4 word)option`;
        md,`md:2 word`; l,`l:byte list`])
   | _ -> failwith "READ_SIB_SCALED_CONV" in
   let READ_MODRM_SCALED_CONV = function
   | Comb(Comb(Comb(Const("read_ModRM_scaled",_),n),rex),
       Comb(Comb(Const("CONS",_),Comb(Const("word",_),a)),l)) ->
-    reroot n ((scaled_table modRM_scaled_tables n)
+    reroot n ((scaled_table build_scaled_tables modRM_scaled_tables (scale_of n))
                 .(Num.int_of_num (dest_numeral a))
                 [rex,`rex:(4 word)option`; l,`l:byte list`])
   | _ -> failwith "READ_MODRM_SCALED_CONV" in
@@ -3930,12 +3936,14 @@ let make_fn_word_list, make_fn_word_list_reloc =
           (if !col < rhs_col then String.make (rhs_col - !col) ' ' else indent)
           (string_of_term inst)) l in
     go 0 (fun _ -> ()) dec;
-    Printf.bprintf buf end_;
+    (* Upstream: Printf.bprintf buf end_; end_ is not a literal format *)
+    Buffer.add_string buf end_;
     Buffer.contents buf in
   (* make_fn_word_list *)
   go (fun _ -> None) "[\n" "];;\n",
   (* make_fn_word_list_reloc *)
-  fun (bstext, constants, rels) ->
+  (* Upstream: fun (bstext, constants, rels) -> *)
+  fun (bstext, (constants:(string * bytes) list), rels) ->
     let r = ref rels in
     let next_rel i = match !r with
     | (ty,(off,sym,add)) :: rels when off = i -> r := rels; Some (ty,sym,add)
@@ -3969,15 +3977,18 @@ let rec dest_mc_list = function
 | Comb(Comb(Const("APPEND",_),a),t) -> a :: dest_mc_list t
 | _ -> failwith "dest_mc_list";;
 
-let rec term_of_mc_list =
+(* Upstream: let rec term_of_mc_list = let ... in function ...; Candle would
+   evaluate nil, cons and append at every call. *)
+let term_of_mc_list =
   let nil = `NIL:byte list`
   and cons = `CONS:byte->byte list->byte list`
   and append = `APPEND:byte list->byte list->byte list` in
-  function
+  let rec go = function
   | [] -> nil
   | (Comb(Const("word",_),_) as a) :: ls ->
-    mk_comb (mk_comb (cons, a), term_of_mc_list ls)
-  | a :: ls -> mk_comb (mk_comb (append, a), term_of_mc_list ls);;
+    mk_comb (mk_comb (cons, a), go ls)
+  | a :: ls -> mk_comb (mk_comb (append, a), go ls) in
+  go;;
 
 let trim_ret_off tm =
   let _,n,bs = trim_ret (Array.of_list (dest_mc_list tm), decode_all tm) in
@@ -4214,7 +4225,10 @@ let term_of_relocs_x86, assert_relocs =
     if ty = X86_64_pc32 then
       append_reloc (sym, off - add)
 
-    else failwith "unsupported relocation kind")),
+    else failwith "unsupported relocation kind")
+    (* Upstream: no type annotation *)
+    : bytes * (string * bytes) list * (x86_reloc * (int * string * int)) list ->
+      term list * term),
 
   ((* assert_relocs *)
     let rec consume_bytes = function
@@ -4250,7 +4264,8 @@ let term_of_relocs_x86, assert_relocs =
               "assert_relocs: relocation info mismatch from pc 0x%x" pc) in
     (* opcode_fn is the large OCaml function printed by
        print_literal_relocs_from_elf *)
-    fun (args,tm) opcode_fn ->
+    (* Upstream: fun (args,tm) opcode_fn -> *)
+    fun ((args:term list),tm) opcode_fn ->
       let opcode_fn_implemented = opcode_fn
           (* This order should match the fn args printed by
             make_fn_word_list_reloc *)

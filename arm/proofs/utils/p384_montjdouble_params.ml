@@ -52,7 +52,8 @@ let len_montsqr_p384, len_montmul_p384, len_sub_p384,
   count_insts BIGNUM_SUB_P384_EXEC,
   count_insts BIGNUM_ADD_P384_EXEC;;
 
-let actions1 = ref [];;
+(* Upstream: let actions1 = ref [];; *)
+let actions1 : (string * int * int * int * int) list ref = ref [];;
 let last_n1 = ref 0 and last_n2 = ref 0;;
 List.iter (fun code_block ->
   let n1,n2 = !last_n1,!last_n2 in
@@ -1213,7 +1214,8 @@ let local_add_p384_dead_value_info = [|
 assert (Array.length local_add_p384_dead_value_info =
         len_add_p384 - 1);;
 
-let p384_montjdouble_unopt_dead_value_info =
+(* Upstream: no type annotation *)
+let p384_montjdouble_unopt_dead_value_info : term list array =
   let _,_,n,_,_ = last !actions1 in Array.init n (fun _ -> []);;
 
 let i = ref 0;;

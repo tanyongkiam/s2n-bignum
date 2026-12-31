@@ -486,17 +486,16 @@ let MEMOIZED_TOP_DEPTH_CONV ?(max_entries=16384) step =
     match tm with
     | Abs(_,_) -> ABS_CONV conv tm
     | _ -> combq conv tm in
-  let module Results = Hashtbl.Make(struct
-    type t = term
-    let equal t1 t2 = t1 == t2 || compare t1 t2 = 0
-    (* Look past shared heads and type constructors to symbolic arguments.
-       Equality still compares the whole term, not its hash. *)
-    let hash = Hashtbl.hash_param 128 512
-  end) in
-  let cache = Results.create 1021 in
+  (* Upstream: Results = Hashtbl.Make(struct
+       type t = term
+       let equal t1 t2 = t1 == t2 || compare t1 t2 = 0
+       let hash = Hashtbl.hash_param 128 512
+     end), and cache is a Results.t. Candle's Hashtbl orders its keys with
+     compare and does not hash them. *)
+  let cache : (term, thm option) Hashtbl.t = Hashtbl.create 1021 in
   let rec repeatq tm = thencqc step repeatq tm
   and visit tm =
-    match (try Some(Results.find cache tm) with Not_found -> None) with
+    match Hashtbl.find_opt cache tm with
     | Some(Some th) -> th
     | Some None -> failwith "MEMOIZED_TOP_DEPTH_CONV"
     | None ->
@@ -504,8 +503,8 @@ let MEMOIZED_TOP_DEPTH_CONV ?(max_entries=16384) step =
           try Some(thenqc repeatq
                      (thencqc (subq visit) (thencqc step visit)) tm)
           with Failure _ -> None in
-        if Results.length cache >= max_entries then Results.clear cache;
-        Results.add cache tm res;
+        if Hashtbl.length cache >= max_entries then Hashtbl.clear cache;
+        Hashtbl.add cache tm res;
         match res with
         | Some th -> th
         | None -> failwith "MEMOIZED_TOP_DEPTH_CONV" in

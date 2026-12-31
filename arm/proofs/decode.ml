@@ -2066,11 +2066,13 @@ let make_fn_word_list, make_fn_word_list_reloc =
 
           | Some (Arm_condbr19,sym,0) -> failwith "unsupported Arm_condbr19") l in
       go 0 (fun _ -> ()) dec;
-      Printf.bprintf buf end_;
+      (* Upstream: Printf.bprintf buf end_; end_ is not a literal format *)
+      Buffer.add_string buf end_;
       Buffer.contents buf in
   print_list 20 (fun _ -> None) "[\n" "];;\n" "",
   let print_list_reloc = print_list 24 in
-  fun (bstext, constants, rels) ->
+  (* Upstream: fun (bstext, constants, rels) -> *)
+  fun (bstext, (constants:(string * bytes) list), rels) ->
     let r = ref rels in
     let next_rel i = match !r with
     | (ty,(off,sym,add)) :: rels when off = i -> r := rels; Some (ty,sym,add)
@@ -2107,15 +2109,18 @@ let rec dest_mc_list = function
 | Comb(Comb(Const("APPEND",_),a),t) -> a :: dest_mc_list t
 | _ -> failwith "dest_mc_list";;
 
-let rec term_of_mc_list =
+(* Upstream: let rec term_of_mc_list = let ... in function ...; Candle would
+   evaluate nil, cons and append at every call. *)
+let term_of_mc_list =
   let nil = `NIL:byte list`
   and cons = `CONS:byte->byte list->byte list`
   and append = `APPEND:byte list->byte list->byte list` in
-  function
+  let rec go = function
   | [] -> nil
   | (Comb(Const("word",_),_) as a) :: ls ->
-    mk_comb (mk_comb (cons, a), term_of_mc_list ls)
-  | a :: ls -> mk_comb (mk_comb (append, a), term_of_mc_list ls);;
+    mk_comb (mk_comb (cons, a), go ls)
+  | a :: ls -> mk_comb (mk_comb (append, a), go ls) in
+  go;;
 (*
 let trim_ret_off tm =
   let _,n,bs = trim_ret (Array.of_list (dest_mc_list tm), decode_all tm) in
@@ -2260,6 +2265,25 @@ define_assert_from_elf "bignum_madd_subroutine" "arm/generic/bignum_madd.o" [
 let bignum_madd_mc = define_word_list "bignum_madd_mc"
   (trim_ret' (rhs (concl bignum_madd_subroutine)));; *)
 
+(* Upstream: assert_reloc_maker, inside assert_relocs; used at two types. *)
+let assert_reloc_maker append_reloc_fn arg (pc,code) =
+  (* code is `APPEND (the symbolic expression for opcode) (next insts)`. *)
+  let reloc_opcode, next_insns = dest_comb code in
+  try
+    (* Reproduce the symbolic opcode using the append_reloc fn and
+       compare whether it is syntactically equal to the already
+       embedded one *)
+    let lhs, _ = dest_comb (append_reloc_fn arg next_insns) in
+    let _ = if not (lhs = reloc_opcode) then
+     (Printf.eprintf "assertion failed: symbolic opcodes are not equal\n";
+      Printf.eprintf "  actual opcode: `%s`\n" (string_of_term reloc_opcode);
+      Printf.eprintf "  asserting opcode: `%s`\n" (string_of_term lhs);
+      Printf.eprintf "  PC: %d (0x%x)\n" pc pc;
+      failwith "assert_reloc_maker")
+    in
+    pc+4, next_insns
+  with Failure _ -> failwith ("could not check opcode " ^ (string_of_term reloc_opcode));;
+
 (*** term_of_relocs_arm takes a tuple
     (.text bytes,
       (readonly symbol name, its bytes) list,
@@ -2362,32 +2386,18 @@ let term_of_relocs_arm, assert_relocs =
         append_reloc_ADD_rri64 (sym,addend,dstreg,srcreg)
       else failwith "Cannot apply R_AARCH64_ADD_ABS_LO12_NC"
 
-    else failwith "unsupported relocation kind")),
+    else failwith "unsupported relocation kind")
+    (* Upstream: no type annotation *)
+    : bytes * (string * bytes) list * (arm_reloc * (int * string * int)) list ->
+      term list * term),
 
   ((* assert_relocs *)
    (* consume_word: check that tm[0..3] is n in little endian & increment pc *)
     let assert_word n (pc,tm) = pc+4, dest_cons4 n tm in
-    let assert_reloc_maker append_reloc_fn arg (pc,code) =
-      (* code is `APPEND (the symbolic expression for opcode) (next insts)`. *)
-      let reloc_opcode, next_insns = dest_comb code in
-      try
-        (* Reproduce the symbolic opcode using the append_reloc fn and
-           compare whether it is syntactically equal to the already
-           embedded one *)
-        let lhs, _ = dest_comb (append_reloc_fn arg next_insns) in
-        let _ = if not (lhs = reloc_opcode) then
-         (Printf.eprintf "assertion failed: symbolic opcodes are not equal\n";
-          Printf.eprintf "  actual opcode: `%s`\n" (string_of_term reloc_opcode);
-          Printf.eprintf "  asserting opcode: `%s`\n" (string_of_term lhs);
-          Printf.eprintf "  PC: %d (0x%x)\n" pc pc;
-          failwith "assert_reloc_maker")
-        in
-        pc+4, next_insns
-      with Failure _ -> failwith ("could not check opcode " ^ (string_of_term reloc_opcode)) in
-
     (* opcode_fn is the large OCaml function printed by
        print_literal_relocs_from_elf *)
-    fun (args,tm) opcode_fn ->
+    (* Upstream: fun (args,tm) opcode_fn -> *)
+    fun ((args:term list),tm) opcode_fn ->
       let opcode_fn_implemented = opcode_fn
           (* This order should match the fn args printed by
             make_fn_word_list_reloc *)

@@ -1253,7 +1253,8 @@ let extra_word_CONV = ref [NO_CONV];;
 let apply_extra_word_convs tm = FIRST_CONV (!extra_word_CONV) tm;;
 
 (* Rewrite rules to apply before rewriting reads from previous states *)
-let extra_early_rewrite_rules = ref [];;
+(* Upstream: let extra_early_rewrite_rules = ref [];; *)
+let extra_early_rewrite_rules : thm list ref = ref [];;
 
 
 let ASSEMBLER_SIMPLIFY_TAC =

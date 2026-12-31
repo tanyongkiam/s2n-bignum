@@ -53,7 +53,8 @@ let len_montsqr_p256, len_montmul_p256, len_sub_p256,
   count_insts BIGNUM_SUB_P256_EXEC,
   count_insts BIGNUM_ADD_P256_EXEC;;
 
-let actions1 = ref [];;
+(* Upstream: let actions1 = ref [];; *)
+let actions1 : (string * int * int * int * int) list ref = ref [];;
 let last_n1 = ref 0 and last_n2 = ref 0;;
 List.iter (fun code_block ->
   let n1,n2 = !last_n1,!last_n2 in
@@ -734,7 +735,8 @@ let local_add_p256_dead_value_info = [|
   [`X6`; `X7`]; (* 22: stp      x6, x7, [x0, #16] *)
 |];;
 
-let p256_montjdouble_unopt_dead_value_info =
+(* Upstream: no type annotation *)
+let p256_montjdouble_unopt_dead_value_info : term list array =
   let _,_,n,_,_ = last !actions1 in Array.init n (fun _ -> []);;
 
 let i = ref 0;;

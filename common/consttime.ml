@@ -545,10 +545,12 @@ let GEN_PROVE_SAFETY_SPEC_TAC =
               ([]:((A)address_uarch_event)list) [] []`,
           MESON_TAC[memaccess_inbounds_def;ALL]) in
 
-  let mainfn ?(public_vars:term list option)
-    ?(tac_before_maychange_simp:tactic option) exec
+  (* Upstream: let mainfn ?public_vars ... exec ... : tactic = ... in mainfn,
+     where exec has no type annotation. *)
+  fun ?(public_vars:term list option)
+    ?(tac_before_maychange_simp:tactic option) (exec:thm * thm option array)
     (extra_unpack_thms:thm list) single_step_tac
-    :tactic =
+    :tactic ->
 
     REWRITE_TAC[C_ARGUMENTS;ALL;ALLPAIRS;SOME_FLAGS;fst exec] THEN
     REWRITE_TAC extra_unpack_thms THEN
@@ -634,8 +636,7 @@ let GEN_PROVE_SAFETY_SPEC_TAC =
       (MATCH_ACCEPT_TAC qth ORELSE
       (POP_ASSUM MP_TAC THEN
        W (fun (asl,w) -> REWRITE_TAC(APPEND :: (map GSYM !stored_abbrevs))) THEN
-       PRINT_GOAL_TAC THEN FAIL_TAC "Could not prove memaccess_inbounds")))
-  in mainfn;;
+       PRINT_GOAL_TAC THEN FAIL_TAC "Could not prove memaccess_inbounds")));;
 
 let ASSERT_CONCL_TAC (t:term): tactic =
   PRINT_GOAL_TAC THEN
@@ -992,7 +993,8 @@ let FULL_UNIFY_F_EVENTS_TAC:tactic =
 
     (* Simple case: when RHS is APPEND, and LHS can be anything *)
     try match (dest_append r) with
-    | None -> do_fail "simple case failed."
+    (* Upstream: do_fail "simple case failed." *)
+    | None -> do_fail "simple case failed." (asl,w)
     | Some (r1,r2) ->
       begin match (dest_enumeratel r1, dest_append r2) with
       | None, _ when is_f_events_comb r1 && l = r2 ->
