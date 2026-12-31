@@ -1,3 +1,47 @@
+**Disclaimer:** This is a fork of [s2n-bignum](https://github.com/awslabs/s2n-bignum) with small edits for loading its HOL Light proofs on [Candle](https://github.com/CakeML/candle). These edits are rebased directly onto upstream and force-pushed, so please do not rely on the commit history.
+
+## Running the proofs interactively on Candle
+
+The proofs can be loaded one at a time in a Candle session.
+
+Build the object files first, from this directory:
+
+    make -C arm libs2nbignum.a unopt
+    make -C x86 libs2nbignum.a winobj
+
+Then start Candle from its own directory:
+
+    CML_HEAP_SIZE=16000 ./candle.sh
+
+and load the proof script of a function (with the correct loadPath), for example:
+
+    #use "hol.ml";;
+    Cakeml.loadPath := ["hol-light-family/s2n-bignum"; "."];;
+    loadt "arm/proofs/bignum_mul_p25519.ml";;
+
+This also loads the machine model and any other proofs that the script needs.
+
+Afterwards, you can issue another `loadt` to load another proof.
+However, a new session may be needed for some proofs, e.g., some proof scripts define the same names.
+
+To run all of the proofs, each in its own Candle session, build the object files as above and then use:
+
+    make -C arm -j3 candle-proofs
+    make -C x86 -j3 candle-proofs
+
+Each session uses a 16 GB heap (set `CML_HEAP_SIZE` to change this), so choose `-j` to fit your machine's memory.
+The output of each proof is written to a `.candle.correct` file.
+
+To run a single proof, for example:
+
+    make -C arm curve25519/bignum_mul_p25519.candle.correct
+
+This assumes that the s2n-bignum is in Candle's `hol-light-family` directory; otherwise, set `CANDLEDIR` to the (absolute) path of Candle.
+
+## Running the proofs compiled on Candle
+
+TODO
+
 ## s2n-bignum
 
 s2n-bignum is a collection of integer arithmetic routines designed for

@@ -478,7 +478,7 @@ TUTORIAL_OBJ = $(filter-out tutorial/aes_encrypt_decrypt.o tutorial/safety.o, $(
 
 libs2nbignum.a: $(OBJ) ; ar -rc libs2nbignum.a $(OBJ)
 
-clean:; rm -f libs2nbignum.a */*.o */*/*.o */*.correct */*.native
+clean:; rm -f libs2nbignum.a */*.o */*/*.o */*.correct */*.native */*.candle.log
 
 # Proof-related parts
 #
@@ -722,6 +722,11 @@ run_proofs: build_proofs $(ALL_PROOF_LOGS);
 
 proofs: run_proofs ; ../tools/count-proofs.sh .
 tutorial: build_tutorial $(TUTORIAL_PROOF_LOGS);
+
+# Run each proof in its own interactive Candle session
+CANDLEDIR?=../../..
+candle-proofs: $(PROOF_LOGS:.correct=.candle.correct);
+%.candle.correct: proofs/$$(*F).ml %.o ; ../tools/run-candle-proof.sh "$<" "$(CANDLEDIR)" "$@" $(words $(PROOF_LOGS))
 
 # Always run sematest regardless of dependency check
 FORCE: ;

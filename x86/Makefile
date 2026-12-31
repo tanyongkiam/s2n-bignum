@@ -473,7 +473,7 @@ libs2nbignum.a: $(OBJ) ; ar -rc libs2nbignum.a $(OBJ)
 
 winobj: $(WINOBJ) ;
 
-clean:; rm -f libs2nbignum.a */*.o */*.obj */*.correct */*.native
+clean:; rm -f libs2nbignum.a */*.o */*.obj */*.correct */*.native */*.candle.log
 
 # Dynamically regenerate or destroy the files recording which functions
 # use BMI and/or ADX instructions in the x86 versions. These won't run
@@ -640,6 +640,11 @@ run_proofs: build_proofs $(ALL_PROOF_LOGS);
 
 proofs: run_proofs ; ../tools/count-proofs.sh .
 tutorial: build_tutorial $(TUTORIAL_PROOF_LOGS);
+
+# Run each proof in its own interactive Candle session
+CANDLEDIR?=../../..
+candle-proofs: $(PROOF_LOGS:.correct=.candle.correct);
+%.candle.correct: proofs/$$(*F).ml %.o ; ../tools/run-candle-proof.sh "$<" "$(CANDLEDIR)" "$@" $(words $(PROOF_LOGS))
 
 
 x86-insns.ml: ; ../tools/list-x86-insns.sh x86-insns.ml
